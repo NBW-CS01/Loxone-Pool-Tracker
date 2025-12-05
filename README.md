@@ -11,32 +11,46 @@ A simple web interface for manually entering pool data (pH and chlorine levels) 
 - Optional authentication support
 - Easy deployment to Railway.app or Docker
 
+## Deployment Recommendations
+
+### For Home Network Use (RECOMMENDED)
+
+Since this app only needs to communicate with your Loxone Miniserver on your home network, **running it locally is the best option**:
+
+**Why run locally:**
+- **Better Security**: No public internet exposure, no need for authentication
+- **Simpler Setup**: No VPN or port forwarding required
+- **Lower Latency**: Direct communication with Miniserver
+- **Privacy**: Credentials never leave your local network
+- **Zero Cost**: No hosting fees
+- **Always Available**: Works even if internet is down
+
+**Recommended: Docker on a home device (laptop, NAS, Raspberry Pi)**
+
 ## Quick Start
 
-### Option 1: Deploy to Railway.app (Recommended)
+### Option 1: Docker on Home Network (Recommended for most users)
 
-1. Fork or clone this repository
-2. Sign up at [Railway.app](https://railway.app) (free tier available)
-3. Click "New Project" → "Deploy from GitHub repo"
-4. Select this repository
-5. Railway will auto-detect and deploy
-6. Once deployed, you'll get a URL like `https://your-app.railway.app`
-7. Open the URL on your phone and click the ⚙️ icon to configure Loxone settings
+**📖 See [LOCAL_SETUP.md](LOCAL_SETUP.md) for detailed step-by-step instructions**
 
-### Option 2: Docker
-
+Quick start:
 ```bash
 # Build and run with Docker Compose
 docker-compose up -d
-
-# Or build manually
-docker build -t pool-monitor .
-docker run -p 3000:3000 pool-monitor
 ```
 
-Access at `http://localhost:3000`
+Access at:
+- Same device: `http://localhost:3000`
+- From phone: `http://YOUR-LAPTOP-IP:3000`
 
-### Option 3: Local Development
+The [LOCAL_SETUP.md](LOCAL_SETUP.md) guide includes:
+- Docker installation instructions for all platforms
+- How to find your local IP address
+- Accessing from your phone
+- Troubleshooting tips
+- Running on NAS/Raspberry Pi
+
+### Option 2: Local Node.js
 
 ```bash
 # Install dependencies
@@ -50,6 +64,19 @@ npm run dev
 ```
 
 Access at `http://localhost:3000`
+
+### Option 3: Railway.app (For remote access - NOT RECOMMENDED)
+
+**Note:** Railway deployment has been removed in favor of secure local deployment.
+
+If you need remote access, consider:
+- VPN solution (Tailscale, WireGuard)
+- Deploy with authentication (see Security section)
+
+Only deploy to Railway if you:
+1. Need access from outside your home network
+2. Are willing to implement proper authentication
+3. Understand the security implications
 
 ## Configuration
 
@@ -100,14 +127,83 @@ The app server needs to reach your Loxone Miniserver:
 - **Railway deployment**: Your Miniserver must be accessible from the internet (use port forwarding or VPN)
 - **Docker/Local**: Must be on the same network as your Miniserver (or have network access to it)
 
-### Security Recommendations
+## Security
+
+### Why Local Deployment is More Secure
+
+The app is now configured for local-only deployment, which provides:
+
+- ✅ **No Internet Exposure**: Only accessible on your home network
+- ✅ **No Authentication Needed**: Protected by your WiFi password
+- ✅ **Credentials Stay Local**: Never transmitted over the internet
+- ✅ **No External Attack Surface**: Can't be discovered or attacked from outside
+- ✅ **Simple & Secure**: No complex security configuration required
+
+### If You Need Remote Access
+
+#### Best: Run Locally (No Security Needed)
+
+Run the app on your home network using Docker or Node.js on a laptop/NAS/Raspberry Pi:
+- No public exposure = no security concerns
+- Access via local IP: `http://192.168.1.XXX:3000`
+- Simple, secure, and free
+
+#### If You Must Use Railway: Add Authentication
+
+Add HTTP Basic Authentication to protect the app:
+
+1. **Update server.js** to add auth middleware:
+   ```javascript
+   // Add this near the top of server.js after the requires
+   const basicAuth = (req, res, next) => {
+       const authHeader = req.headers.authorization;
+
+       if (!authHeader) {
+           res.setHeader('WWW-Authenticate', 'Basic');
+           return res.status(401).send('Authentication required');
+       }
+
+       const credentials = Buffer.from(authHeader.split(' ')[1], 'base64').toString();
+       const [username, password] = credentials.split(':');
+
+       if (username === process.env.APP_USERNAME && password === process.env.APP_PASSWORD) {
+           next();
+       } else {
+           res.status(401).send('Invalid credentials');
+       }
+   };
+
+   // Add before your routes
+   app.use(basicAuth);
+   ```
+
+2. **Set environment variables in Railway:**
+   - `APP_USERNAME`: your_chosen_username
+   - `APP_PASSWORD`: your_secure_password
+
+3. **Redeploy the app**
+
+#### Alternative: Use IP Allowlisting
+
+Configure Railway or Cloudflare to only allow access from specific IP addresses (your home IP).
+
+**Cons:** Doesn't work if you have a dynamic IP or want to access from mobile data
+
+#### Alternative: VPN-Only Access
+
+1. Set up a VPN (Tailscale, WireGuard)
+2. Deploy app to a private network only accessible via VPN
+3. Only accessible when connected to VPN
+
+### Additional Security Recommendations
 
 If exposing your Miniserver to the internet:
 
-1. Use a VPN (Wireguard, Tailscale, etc.) instead of port forwarding
-2. Enable authentication on your Miniserver
-3. Use HTTPS with a reverse proxy (Nginx, Caddy)
-4. Consider using Loxone's Cloud DNS feature
+1. **Use a VPN** (Wireguard, Tailscale, etc.) instead of port forwarding
+2. **Enable authentication** on your Miniserver
+3. **Use HTTPS** with a reverse proxy (Nginx, Caddy)
+4. Consider using **Loxone's Cloud DNS** feature
+5. **Never expose** Miniserver directly to the internet without protection
 
 ## API Reference
 
